@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ro">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Magazin inteligent</title>
+<meta name="claude:search" content="Simulator 3D în română al unui supermarket condus cu AI. Camere pe tavan analizează rafturile, trimit angajații prin pager, comandă marfă și arată încasările și profitul. Se poate compara mersul cu AI și fără AI.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: scenă 3D pe tot ecranul, bară sus, tableta dreapta, imaginea camerei stânga-jos */
+:root{color-scheme:dark;--bg:#111417;--panel:rgba(17,21,25,.9);--line:#323b44;--fg:#eef1f3;--dim:#97a3ad;--accent:#ffb02e;--ok:#4fd18b;--bad:#ff6b5e;--f:Inter,system-ui,sans-serif;--h:'Barlow Condensed',Inter,sans-serif}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:12.5px/1.45 var(--f);overflow:hidden;position:relative}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.p{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+button{font:600 12px var(--f);color:var(--fg);background:#262d34;border:1px solid var(--line);border-radius:6px;padding:6px 9px;cursor:pointer}
+button:hover{border-color:var(--accent)}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.on{background:var(--accent);color:#1b1300;border-color:var(--accent)}
+#top{top:calc(8px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 12px}
+.stat{font-variant-numeric:tabular-nums;color:var(--dim)}.stat b{color:var(--fg);font:700 19px var(--h);margin-left:5px}
+#speed{margin-left:auto;display:flex;gap:4px}
+#tab{top:calc(62px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:12px;width:320px;display:flex;flex-direction:column;overflow:hidden}
+#tabs{display:flex;gap:3px;padding:6px}#tabs button{flex:1;padding:6px 2px}
+#body{overflow:auto;flex:1;padding:0 10px 10px}
+.it{border-top:1px solid var(--line);padding:6px 0}.it small{color:var(--dim);display:block}
+.r{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.big{font:700 34px/1.1 var(--h);color:var(--ok)}.neg{color:var(--bad)}
+label{display:block;margin-top:10px}input[type=range]{width:100%;accent-color:var(--accent)}
+canvas.ch{width:100%;height:80px;display:block;margin-top:8px}
+#feed{left:max(16px,env(safe-area-inset-left,0px));bottom:58px;width:360px;padding:5px}
+#feed canvas{width:100%;display:block;border-radius:6px;background:#000}#feed div{padding:3px 3px 0;color:var(--dim)}
+#views{left:max(16px,env(safe-area-inset-left,0px));bottom:12px;display:flex;gap:4px;padding:5px;max-width:calc(100% - 370px);overflow-x:auto}
+#views button{white-space:nowrap}
+#drive{left:45%;bottom:64px;display:grid;grid-template-columns:repeat(3,50px);gap:4px}#drive button{height:42px;touch-action:none}
+#start{inset:0;margin:auto;width:min(470px,calc(100% - 32px));height:fit-content;max-height:92%;overflow:auto;padding:22px;z-index:5;background:#161a1e}
+#start h2{font:700 32px/1 var(--h);margin:0 0 8px}#start button{width:100%;font-size:14px;padding:11px}
+@media (max-width:760px){
+ #tab{top:auto;left:max(16px,env(safe-area-inset-left,0px));width:auto;height:34%;bottom:8px}
+ #views{bottom:calc(34% + 14px);max-width:calc(100% - 32px)}
+ #feed{width:190px;bottom:calc(34% + 62px);font-size:10px}
+ #drive{left:auto;right:16px;bottom:calc(34% + 62px);grid-template-columns:repeat(3,40px)}
+}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap">
+<canvas id="scene"></canvas>
+<div class="p" id="top">
+ <span class="stat">Ora<b id="clock"></b></span>
+ <span class="stat">Încasări<b id="sales"></b></span>
+ <span class="stat">Profit<b id="profit"></b></span>
+ <span class="stat">Rafturi pline<b id="fill"></b></span>
+ <span class="stat">Precizie AI<b id="acc"></b></span>
+ <span id="speed"><button id="aiBtn" class="on">AI pornit</button><button data-s="0">Pauză</button><button data-s="1" class="on">1×</button><button data-s="3">3×</button></span>
+</div>
+<div class="p" id="feed"><canvas id="fc" width="400" height="225"></canvas><div id="fcap">Camerele pornesc</div></div>
+<div class="p" id="tab">
+ <div id="tabs"><button data-t="log" class="on">Jurnal AI</button><button data-t="team">Echipa</button><button data-t="money">Bani</button><button data-t="set">Setări</button></div>
+ <div id="body"></div>
+</div>
+<div class="p" id="views"></div>
+<div class="p" id="drive" hidden><span></span><button data-k="w" aria-label="Înainte">▲</button><span></span><button data-k="a" aria-label="Stânga">◀</button><button data-k="x">STOP</button><button data-k="d" aria-label="Dreapta">▶</button><span></span><button data-k="s" aria-label="Înapoi">▼</button><span></span></div>
+<div class="p" id="start">
+ <h2>Vezi magazinul cum merge singur</h2>
+ <p>Camerele privesc rafturile, AI-ul compară imaginile cu cele de referință, verifică gestiunea, trimite angajatul cel mai apropiat pe pager și comandă marfă.</p>
+ <p style="color:var(--dim)">Tu doar urmărești. Oprește AI-ul din bara de sus ca să compari. Banii sunt cifre de simulare.</p>
+ <button id="go">Pornește simularea</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('start').innerHTML='<h2>Grafica 3D nu s-a încărcat</h2><p>Verifică internetul și reîncarcă pagina.</p>';throw 0}
+const T=THREE,R=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0],V=(x,y,z)=>new T.Vector3(x,y,z);
+let ren;
+try{ren=new T.WebGLRenderer({canvas:$('scene'),antialias:true})}catch(e){$('start').innerHTML='<h2>Browserul nu poate afișa 3D</h2><p>Încearcă alt browser sau alt dispozitiv.</p>';throw e}
+ren.setPixelRatio(Math.min(devicePixelRatio,1.75));
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.physicallyCorrectLights=false;
+ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=.86;
+const scene=new T.Scene();scene.background=new T.Color(0x111417);
+const cam=new T.PerspectiveCamera(48,1,.1,120);
+(()=>{const e=new T.Scene();e.add(new T.Mesh(new T.BoxGeometry(20,8,20),new T.MeshBasicMaterial({color:0x6d6a66,side:T.BackSide})));
+ for(let x=-6;x<=6;x+=4)for(let z=-7;z<=7;z+=3.5){const l=new T.Mesh(new T.PlaneGeometry(2.6,.5),new T.MeshBasicMaterial({color:new T.Color(7,6.8,6.3),side:T.DoubleSide}));l.position.set(x,3.9,z);l.rotation.x=Math.PI/2;e.add(l)}
+ scene.environment=new T.PMREMGenerator(ren).fromScene(e,.03).texture})();
+
+/* ---------- unelte ---------- */
+const lin=c=>new T.Color(c).convertSRGBToLinear();
+function tex(w,h,draw,rx,ry){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=ren.capabilities.getMaxAnisotropy();if(rx){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry)}return t}
+function noise(g,w,h,n,a){for(let i=0;i<n;i++){g.fillStyle=`rgba(${Math.random()<.5?'0,0,0':'255,255,255'},${Math.random()*a})`;g.fillRect(R(0,w),R(0,h),R(1,3),R(1,3))}}
+const std=o=>new T.MeshStandardMaterial(o),cm=(c,r,m)=>std({color:lin(c),roughness:r==null?.7:r,metalness:m||0});
+function mesh(geo,mat,x,y,z,par){const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;(par||scene).add(m);return m}
+const box=(w,h,d,mat,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),mat,x,y,z,p);
+const cyl=(a,b,h,mat,x,y,z,p,s)=>mesh(new T.CylinderGeometry(a,b,h,s||16),mat,x,y,z,p);
+const ball=(r,mat,x,y,z,p)=>mesh(new T.SphereGeometry(r,18,14),mat,x,y,z,p);
+const lathe=(pts,s)=>new T.LatheGeometry(pts.map(p=>new T.Vector2(p[0],p[1])),s||18);
+const metal=cm('#c9cdd1',.3,.8),chrome=cm('#e6e9ec',.12,1),dark=cm('#23272c',.5,.3),white=cm('#e9e8e3',.4,.15),redM=cm('#a3302a',.55),wood=cm('#8a6440',.7),card=cm('#ad8557',.95);
+/* umbră de contact */
+const blobT=tex(128,128,(g)=>{const r=g.createRadialGradient(64,64,8,64,64,64);r.addColorStop(0,'rgba(0,0,0,.62)');r.addColorStop(.6,'rgba(0,0,0,.34)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,128,128)});
+const blobM=new T.MeshBasicMaterial({map:blobT,transparent:true,depthWrite:false});
+function blob(w,d,x,z,p){const m=new T.Mesh(new T.PlaneGeometry(w,d),blobM);m.rotation.x=-Math.PI/2;m.position.set(x,.006,z);(p||scene).add(m);return m}
+function sign(text,w,h,bg,fg){const t=tex(512,Math.max(32,Math.round(512*h/w)),(g,W,H)=>{g.fillStyle=bg;g.fillRect(0,0,W,H);g.fillStyle=fg;g.font=`700 ${H*.64}px 'Barlow Condensed',Arial`;g.textAlign='center';g.textBaseline='middle';g.fillText(text,W/2,H/2+2,W-12)});return new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:t,roughness:.6}))}
+
+/* ---------- clădire ---------- */
+const floorT=tex(1024,1024,(g,w)=>{for(let i=0;i<8;i++)for(let j=0;j<8;j++){const v=172+R(-7,7);g.fillStyle=`rgb(${v},${v-3},${v-10})`;g.fillRect(i*128,j*128,128,128)}noise(g,w,w,60000,.13);g.strokeStyle='rgba(70,66,60,.55)';g.lineWidth=2;for(let i=0;i<=w;i+=128){g.beginPath();g.moveTo(i,0);g.lineTo(i,w);g.moveTo(0,i);g.lineTo(w,i);g.stroke()}},3,3);
+const floor=mesh(new T.PlaneGeometry(23,24),std({map:floorT,roughness:.18,metalness:.12}),0,0,.5);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
+const wallT=tex(256,256,(g,w)=>{g.fillStyle='#d6d0c4';g.fillRect(0,0,w,w);noise(g,w,w,5000,.07)},5,1);
+const wallM=std({map:wallT,roughness:.92});
+/* pereți cu o singură față: din afară se vede prin ei */
+function wall(w,x,z,ry){const g=new T.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);
+ const m=mesh(new T.PlaneGeometry(w,4.5),wallM,0,2.25,0,g);m.castShadow=false;
+ const b=mesh(new T.PlaneGeometry(w,.42),redM,0,3.25,.012,g);b.castShadow=false;mesh(new T.PlaneGeometry(w,.16),dark,0,.08,.015,g).castShadow=false}
+wall(23,0,-11.5,0);wall(24,-11.4,.5,Math.PI/2);wall(24,11.4,.5,-Math.PI/2);wall(23,0,12.4,Math.PI);
+const ceil=new T.Mesh(new T.PlaneGeometry(23,24),std({map:tex(256,256,(g,w)=>{g.fillStyle='#b9bab8';g.fillRect(0,0,w,w);noise(g,w,w,4000,.12);g.strokeStyle='#8b8d8c';g.lineWidth=4;g.strokeRect(0,0,w,w)},19,20),roughness:1,emissive:0x333333}));ceil.rotation.x=Math.PI/2;ceil.position.set(0,4.5,.5);scene.add(ceil);
+const duct=cm('#b9bfc4',.35,.7),roof=[];
+for(const x of[-6,6]){const d=cyl(.22,.22,23,duct,x,4.22,.5);d.rotation.x=Math.PI/2;d.castShadow=false;roof.push(d)}
+const lampM=new T.MeshBasicMaterial({color:0xfffcf0});
+for(const x of[-8,-4,0,4,8])for(const z of[-6,-2,2,6]){const l=new T.Mesh(new T.BoxGeometry(.2,.07,2.5),lampM);l.position.set(x,4.3,z);scene.add(l);roof.push(l)}
+scene.add(new T.HemisphereLight(0xf2f6ff,0x5d554b,.34));
+const sun=new T.DirectionalLight(0xfff0da,.82);sun.position.set(5,14,6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,far:40});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;scene.add(sun);
+for(const[x,z]of[[-6,-5],[6,-5],[-6,5],[6,5],[0,9]]){const p=new T.PointLight(0xffecd2,.24,12,2);p.position.set(x,3.5,z);scene.add(p)}
+/* depozit */
+box(2.4,2.7,.08,metal,0,1.35,-11.42);box(.05,2.7,.1,dark,0,1.35,-11.4);
+const ds=sign('DEPOZIT',2,.4,'#25292e','#ffffff');ds.position.set(0,2.92,-11.35);scene.add(ds);
+for(let i=0;i<12;i++){const x=(i<6?-7:2.6)+(i%6)*.72;box(.66,.5,.66,card,x,.25,-10.9);box(.66,.02,.1,wood,x,.51,-10.9);if(i%3)box(.55,.4,.55,card,x,.72,-10.9)}
+/* vitrine frigorifice pe stânga */
+const glass=new T.MeshStandardMaterial({color:0xbfdbe6,roughness:.04,metalness:.9,transparent:true,opacity:.16,depthWrite:false});
+(()=>{const bottle=new T.CylinderGeometry(.07,.07,.3,10),ims=new T.InstancedMesh(bottle,cm('#ffffff',.25,.2),4*120);let i=0;
+ const cols=['#d9452f','#f2b01e','#3a9b57','#e9eef2','#3f7fd0','#8a4fb8'],o=new T.Object3D();
+ for(let k=0;k<4;k++){const z=-5.6+k*3.1;box(.75,2.4,3,white,-11,1.2,z);box(.04,2.05,2.8,new T.MeshBasicMaterial({color:0xcfe6ee}),-10.62,1.18,z);
+  for(let l=0;l<4;l++){box(.38,.025,2.8,metal,-10.42,.32+l*.5,z);for(let f=0;f<15;f++){o.position.set(-10.4,.49+l*.5,z-1.3+f*.186);o.updateMatrix();ims.setMatrixAt(i,o.matrix);ims.setColorAt(i,lin(cols[(l+(f/5|0)+k)%6]));i++}}
+  for(const q of[-.75,.75]){box(.03,2.1,1.45,glass,-10.19,1.18,z+q).castShadow=false;box(.05,.7,.04,chrome,-10.14,1.2,z+q*1.75)}
+  for(const q of[-1.5,0,1.5])box(.1,2.15,.05,dark,-10.2,1.18,z+q)
+  const s=sign('LACTATE ȘI RĂCORITOARE',2.8,.3,'#14507a','#ffffff');s.position.set(-10.6,2.58,z);s.rotation.y=Math.PI/2;scene.add(s);blob(1.6,3.3,-10.6,z)}
+ ims.count=i;scene.add(ims)})();
+/* legume și fructe pe dreapta */
+(()=>{const kinds=[['#d5342a',.085],['#f29a1f',.09],['#7fb52d',.085],['#f2d03b',.08],['#8d2f52',.065],['#c9a06a',.095]],o=new T.Object3D();
+ kinds.forEach(([c,r],k)=>{const z=-6+k*2.1,n=90,im=new T.InstancedMesh(new T.SphereGeometry(r,10,8),cm(c,.45),n);im.castShadow=true;
+  box(1.1,.62,1.9,wood,10.5,.31,z);for(const q of[-.95,.95])box(1.15,.14,.05,wood,10.5,.68,z+q);box(.05,.14,1.9,wood,9.93,.68,z);
+  for(let i=0;i<n;i++){const col=i%5,row=(i/5|0)%9,lay=i/45|0;o.position.set(10.05+col*.2+R(-.02,.02)+lay*.05,.69+col*.025+lay*.11,z-.8+row*.2+R(-.02,.02));o.scale.set(1,R(.88,1.05),1);o.updateMatrix();im.setMatrixAt(i,o.matrix);im.setColorAt(i,new T.Color().setScalar(R(.75,1.1)))}
+  scene.add(im);blob(1.7,2.3,10.5,z)});
+ const s=sign('LEGUME ȘI FRUCTE',5,.5,'#2e6b35','#ffffff');s.position.set(11.36,2.3,-.7);s.rotation.y=-Math.PI/2;scene.add(s)})();
+/* case de marcat și cărucioare */
+for(const x of[-5,0,5]){box(2.3,.86,.8,white,x,.43,8.9);box(2.32,.1,.82,redM,x,.3,8.9);box(1.4,.03,.56,cm('#141619',.8),x-.35,.875,8.9);box(.7,.05,.8,chrome,x+.75,.885,8.9);
+ cyl(.025,.025,.35,metal,x+.6,1.07,8.7);const s=box(.42,.3,.04,dark,x+.6,1.36,8.7);s.rotation.x=-.12;box(.36,.24,.005,new T.MeshBasicMaterial({color:0x2a7fb4}),x+.6,1.362,8.675).rotation.x=.12;
+ box(.14,.08,.2,dark,x+.2,.95,8.75);cyl(.02,.02,1.5,chrome,x+1.15,1.6,8.9);const n=sign('CASA '+((x+5)/5+1),.6,.24,'#14507a','#ffffff');n.position.set(x+1.15,2.45,8.9);n.rotation.y=Math.PI;scene.add(n);blob(2.8,1.4,x,8.9)}
+for(let i=0;i<5;i++){const x=8.2+i*.28,g=new T.Group();g.position.set(x,0,10.6);scene.add(g);
+ for(const y of[.55,.72,.9])for(const q of[-.24,.24])box(.02,.015,.7,chrome,q,y,0,g);for(let k=0;k<7;k++)for(const q of[-.24,.24])box(.012,.36,.012,chrome,q,.72,-.34+k*.113,g);
+ box(.5,.04,.04,redM,0,1.02,-.4,g);for(const q of[-.2,.2])for(const z of[-.3,.3]){cyl(.012,.012,.45,chrome,q,.31,z,g);const w=cyl(.05,.05,.035,dark,q,.05,z,g);w.rotation.z=Math.PI/2}blob(.8,1,x,10.6)}
+
+/* ---------- rafturi și produse ---------- */
+const DEPT=[
+ {n:'Băuturi',kind:'bottle',col:['#d8432f','#f0a01e','#2f9e58','#2f6fc4'],word:['COLA','PORTOCALE','LIME','IZVOR'],price:5},
+ {n:'Conserve',kind:'can',col:['#c03028','#e0a92c','#3f7f42','#2c5f8a'],word:['ROȘII','PORUMB','FASOLE','TON'],price:7},
+ {n:'Cereale',kind:'box',col:['#e8a21b','#8c4a2f','#c7372f','#35619f'],word:['MUESLI','CACAO','FRUCTE','OVĂZ'],price:14},
+ {n:'Curățenie',kind:'jug',col:['#2671c9','#7040b5','#17958c','#d94c86'],word:['DETERGENT','BALSAM','GEL','SOLUȚIE'],price:22}];
+function label(word,wide){const w=wide?512:256,h=wide?160:320;return tex(w,h,g=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);const n=wide?2:1,cw=w/n;
+ for(let i=0;i<n;i++){const x=i*cw;const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(0,0,0,.05)');gr.addColorStop(1,'rgba(0,0,0,.38)');g.fillStyle=gr;g.fillRect(x,0,cw,h);
+  g.fillStyle='#fff';g.beginPath();g.ellipse(x+cw/2,h*.36,cw*.43,h*.2,-.08,0,7);g.fill();g.fillStyle='#16181b';g.textAlign='center';g.textBaseline='middle';g.font=`700 ${h*(wide?.2:.11)}px 'Barlow Condensed',Arial`;g.fillText(word,x+cw/2,h*.36,cw*.78);
+  g.fillStyle='rgba(255,255,255,.9)';g.font=`600 ${h*(wide?.09:.05)}px Arial`;g.fillText('calitate aleasă',x+cw/2,h*.62);
+  for(let k=0;k<5;k++){g.beginPath();g.arc(x+cw*(.3+k*.1),h*.74+Math.sin(k*2)*h*.04,h*.05,0,7);g.fillStyle=`rgba(255,255,255,${.25+k*.1})`;g.fill()}
+  g.fillStyle='#fff';g.fillRect(x+cw*.62,h*.83,cw*.3,h*.11);g.fillStyle='#000';for(let k=0;k<22;k+=1)if(k%3)g.fillRect(x+cw*.64+k*cw*.012,h*.845,cw*.006,h*.08)}})}
+function geoParts(kind,word){const P=(g,m,y,c,dx)=>({g,m,y,c,dx:dx||0});
+ if(kind==='box'){const t=label(word,false);return[P(new T.BoxGeometry(.11,.31,.2),std({map:t,roughness:.62}),.155,true)]}
+ if(kind==='can'){const t=label(word,true);return[P(new T.CylinderGeometry(.08,.08,.19,22,1,true),std({map:t,roughness:.32,metalness:.35}),.095,true),P(lathe([[0,.19],[.072,.19],[.078,.202],[.084,.19],[.08,.185]],22),metal,0,false),P(new T.TorusGeometry(.079,.006,6,22).rotateX(Math.PI/2),chrome,.006,false)]}
+ if(kind==='bottle'){const t=label(word,true);return[P(lathe([[0,0],[.066,0],[.075,.015],[.07,.05],[.075,.07],[.075,.24],[.066,.275],[.036,.325],[.028,.34],[.028,.36]]),new T.MeshStandardMaterial({color:0xffffff,roughness:.06,metalness:.55}),0,true),P(new T.CylinderGeometry(.077,.077,.11,20,1,true),std({map:t,roughness:.45}),.155,true),P(new T.CylinderGeometry(.033,.033,.035,14),white,.372,false)]}
+ const t=label(word,true);return[P(lathe([[0,0],[.085,0],[.095,.03],[.09,.12],[.095,.21],[.07,.255],[.035,.275],[.035,.3]],20),std({map:t,roughness:.22,metalness:.1}),0,true),P(new T.CylinderGeometry(.04,.04,.05,14),white,.318,false),P(new T.TorusGeometry(.055,.014,8,16,Math.PI).rotateY(Math.PI/2),white,.262,false,0)]}
+const XS=[-6,-2,2,6],LANES=[-8,-4,0,4,8],LEVELS=[.22,.68,1.14,1.6],slots=[],aisleSigns=[];
+const hidden=new T.Matrix4().makeScale(0,0,0),dm=new T.Object3D();
+const priceT=DEPT.map(d=>std({map:tex(128,40,g=>{g.fillStyle='#ffe34d';g.fillRect(0,0,128,40);g.fillStyle='#111';g.font='700 28px Arial';g.fillText(d.price+',99',34,30);g.fillRect(6,8,2,24);g.fillRect(11,8,4,24);g.fillRect(19,8,2,24);g.fillRect(24,8,5,24)}),roughness:.6}));
+XS.forEach((gx,g)=>{const d=DEPT[g];
+ box(.08,2.15,9,cm('#cfd1d0',.6,.2),gx,1.075,0);
+ for(const z of[-4.5,-1.5,1.5,4.5]){box(1.22,2.15,.045,white,gx,1.075,z);for(const s of[-1,1])box(.04,2.2,.06,metal,gx+s*.61,1.1,z)}
+ box(1.3,.18,9.05,dark,gx,.09,0);box(1.28,.04,9.08,white,gx,2.17,0);blob(2.6,10.4,gx,0);
+ for(const z of[-4.56,4.56]){box(1.3,2.15,.04,redM,gx,1.075,z);const p=sign('OFERTA SĂPTĂMÂNII',1.1,.28,'#ffd62e','#8a1c16');p.position.set(gx,1.75,z*1.006);p.rotation.y=z<0?Math.PI:0;scene.add(p)}
+ const sg=sign(d.n.toUpperCase(),1.9,.42,'#9c2f2a','#ffffff');sg.position.set(gx,3.05,3.4);scene.add(sg);const sg2=sg.clone();sg2.rotation.y=Math.PI;sg2.position.z=3.39;scene.add(sg2);aisleSigns.push(sg,sg2);
+ for(const q of[-.8,.8]){const w=cyl(.008,.008,1.25,metal,gx+q,3.88,3.4);aisleSigns.push(w)}
+ for(const s of[-1,1]){
+  for(const y of LEVELS){box(.56,.03,9,white,gx+s*.32,y-.018,0);box(.015,.075,9,redM,gx+s*.6,y-.035,0);
+   for(let z=-4.1;z<4.4;z+=.82){const t=mesh(new T.PlaneGeometry(.22,.065),priceT[g],gx+s*.611,y-.035,z);t.rotation.y=s*Math.PI/2;t.castShadow=false}}
+  for(let b=0;b<3;b++)slots.push({id:slots.length,g,s,b,d,gx,z:-3+b*3,lane:gx+s*2,items:[],task:null,cool:0,obs:0,miss:0,seen:-1});
+ }
+ LEVELS.forEach((y,li)=>{const pa=geoParts(d.kind,d.word[li]),count=2*3*7*2;
+  const ims=pa.map(p=>{const im=new T.InstancedMesh(p.g,p.m,count);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;scene.add(im);return im});
+  let i=0;
+  for(const sl of slots.filter(q=>q.g===g))for(let depth=0;depth<2;depth++)for(let f=0;f<7;f++){
+   const x=gx+sl.s*(.47-depth*.24),z=sl.z-1.23+f*.41,rot=(sl.s>0?Math.PI/2:-Math.PI/2)+R(-.14,.14);
+   const tint=lin(d.col[li]).multiplyScalar(R(.92,1.06)),k=i++;
+   const mats=pa.map(p=>{dm.position.set(x,y+p.y,z);dm.rotation.set(0,d.kind==='box'?(sl.s>0?0:Math.PI)+R(-.08,.08):rot,0);dm.updateMatrix();return dm.matrix.clone()});
+   mats.forEach((m,pi)=>{ims[pi].setMatrixAt(k,m);if(pa[pi].c)ims[pi].setColorAt(k,tint)});
+   sl.items.push({ims,mats,k,on:true,front:depth===0,p:V(gx+sl.s*.54,y+.14,z),px:null});
+  }
+ });
+});
+function setItem(it,on){if(it.on===on)return;it.on=on;it.ims.forEach((im,i)=>{im.setMatrixAt(it.k,on?it.mats[i]:hidden);im.instanceMatrix.needsUpdate=true})}
+const frontGap=s=>s.items.filter(i=>i.front&&!i.on).length/28;
+function take(s,n){let got=0;for(;got<n;got++){let a=s.items.filter(i=>i.on&&i.front);if(!a.length)a=s.items.filter(i=>i.on);if(!a.length)break;setItem(pick(a),false)}return got}
+const where=s=>`${s.d.n}, raft ${s.b+1} ${s.s>0?'dreapta':'stânga'}`;
+
+/* ---------- oameni ---------- */
+const skins=['#e9bd9a','#cf9470','#a9744f','#dfab87'],shirts=['#35557f','#6f2f3e','#3d6e4e','#7d828a','#bfa47a','#24272c','#a84a2a','#d8d5cc'],pants=['#232c40','#2f2f31','#4a5564','#5f503c','#1f3553'],hairs=['#160f0b','#3d2616','#7a5a30','#5e5e60','#8e3b1c'];
+function person(staff){
+ const g=new T.Group(),sk=cm(pick(skins),.62),sh=cm(staff?'#232a36':pick(shirts),.85),pa=cm(pick(pants),.9),ha=cm(pick(hairs),.75),shoe=cm('#1b1b1d',.45);
+ const rig=new T.Group();g.add(rig);
+ const seg=(par,x,y,len,r1,r2,mat)=>{const j=new T.Group();j.position.set(x,y,0);par.add(j);cyl(r1,r2,len,mat,0,-len/2,0,j,12);ball(r1,mat,0,0,0,j);ball(r2,mat,0,-len,0,j);return j};
+ const legs=[],knees=[],arms=[],elbows=[];
+ for(const s of[-1,1]){const h=seg(rig,s*.095,.92,.44,.085,.062,pa),k=seg(h,0,-.44,.42,.062,.045,pa),f=ball(.065,shoe,0,-.44,.05,k);f.scale.set(.95,.62,1.9);legs.push(h);knees.push(k);
+  const a=seg(rig,s*.235,1.45,.29,.062,.047,sh),e=seg(a,0,-.29,.26,.046,.031,staff?sh:sk),hand=ball(.043,sk,0,-.31,0,e);hand.scale.set(.75,1.25,.95);a.rotation.z=s*.07;arms.push(a);elbows.push(e)}
+ const torso=mesh(lathe([[0,.86],[.15,.87],[.158,.95],[.14,1.08],[.175,1.28],[.205,1.41],[.17,1.49],[.07,1.55],[0,1.56]],22),sh,0,0,0,rig);torso.scale.z=.64;
+ const hips=mesh(lathe([[0,.82],[.13,.84],[.163,.93],[.155,.99],[0,.99]],20),pa,0,0,0,rig);hips.scale.z=.68;
+ cyl(.048,.056,.11,sk,0,1.58,0,rig);
+ const head=new T.Group();head.position.y=1.72;rig.add(head);
+ const face=ball(.108,sk,0,0,0,head);face.scale.set(.94,1.18,1);
+ const hair=mesh(new T.SphereGeometry(.117,20,14,0,Math.PI*2,0,Math.PI*.55),ha,0,.022,-.012,head);hair.rotation.x=-.28;hair.scale.set(.98,1.12,1.04);
+ if(Math.random()<.45){const b=ball(.1,ha,0,-.04,-.055,head);b.scale.set(1.08,1.3,.65)}
+ const eyeW=cm('#f4f1ec',.3);for(const x of[-.038,.038]){ball(.011,eyeW,x,.012,.097,head).scale.set(1.2,.75,.8);ball(.0055,dark,x,.012,.106,head);box(.038,.008,.01,ha,x,.042,.104,head)}
+ const nose=mesh(new T.ConeGeometry(.013,.038,10),sk,0,-.016,.103,head);nose.rotation.x=.25;box(.042,.009,.008,cm('#9a4f48'),0,-.058,.097,head);
+ for(const x of[-.103,.103]){const e=ball(.022,sk,x,0,0,head);e.scale.set(.5,1.2,.9)}
+ if(staff){const v=mesh(lathe([[.165,.99],[.156,1.08],[.19,1.28],[.217,1.41],[.185,1.48]],22),std({color:lin('#ff7a12'),roughness:.7,side:T.DoubleSide}),0,0,0,rig);v.scale.z=.68;
+  const band=cyl(.167,.161,.045,cm('#e8eef0',.15,.8),0,1.13,0,rig,22);band.scale.z=.7;box(.085,.035,.01,white,.08,1.34,.137,rig);box(.06,.09,.03,dark,.11,1.0,.11,rig)}
+ else if(Math.random()<.6){const bk=new T.Group();bk.position.set(.34,.68,.04);rig.add(bk);box(.2,.16,.34,cm('#b23a32',.4),0,0,0,bk);const hd=mesh(new T.TorusGeometry(.1,.012,6,14,Math.PI),dark,0,.08,0,bk);hd.rotation.y=Math.PI/2}
+ g.scale.setScalar(R(.95,1.06));blob(.75,.75,0,0,g);
+ g.userData={rig,legs,knees,arms,elbows,skin:sk,hair:ha};scene.add(g);return g}
+function pose(a,ph,move){const u=a.g.userData;for(let i=0;i<2;i++){const p=ph+i*Math.PI;u.legs[i].rotation.x=move?Math.sin(p)*.46:0;u.knees[i].rotation.x=move?Math.max(0,-Math.cos(p))*.75:0;
+  u.arms[i].rotation.x=a.carry?-.45:move?-Math.sin(p)*.38:0;u.elbows[i].rotation.x=a.carry?-1.15:move?-.25:-.08}
+ u.rig.position.y=move?Math.abs(Math.cos(ph))*.022:0}
+const face=(a,dx,dz)=>a.g.rotation.y=Math.atan2(dx,dz);
+function walk(a,dt,speed){const t=a.path[0];
+ if(!t){pose(a,0,false);return true}
+ const dx=t[0]-a.g.position.x,dz=t[1]-a.g.position.z,L=Math.hypot(dx,dz),st=speed*dt;
+ if(L<=st){a.g.position.set(t[0],0,t[1]);a.path.shift();return !a.path.length}
+ a.g.position.x+=dx/L*st;a.g.position.z+=dz/L*st;a.ph=(a.ph||0)+st*4.4;pose(a,a.ph,true);face(a,dx,dz);return false}
+function route(from,x,z){
+ if(Math.abs(from.x-x)<.9&&Math.abs(from.z)<5)return[[x,z]];
+ if(Math.abs(from.z)>4.9)return[[x,from.z],[x,z]];
+ const c=Math.abs(from.z-6.3)+Math.abs(z-6.3)<Math.abs(from.z+6.3)+Math.abs(z+6.3)?6.3:-6.3;
+ return[[from.x,c],[x,c],[x,z]]}
+
+/* ---------- camere și robot ---------- */
+const camUnits=LANES.map(x=>{const g=new T.Group();g.position.set(x,3.55,6.4);scene.add(g);
+ cyl(.022,.022,.95,metal,0,.5,0,g);cyl(.17,.17,.07,white,0,.05,0,g);ball(.13,cm('#0b0d10',.04,.9),0,-.03,0,g);
+ const led=new T.Mesh(new T.SphereGeometry(.024,8,8),new T.MeshBasicMaterial({color:0x35ff8a}));led.position.set(.15,.02,0);g.add(led);return g});
+const bot={g:new T.Group(),path:[],wp:0};
+(()=>{const g=bot.g;mesh(lathe([[0,.07],[.32,.07],[.36,.14],[.35,.3],[.29,.37],[0,.38]],30),white,0,0,0,g);
+ for(const x of[-.31,.31]){const w=cyl(.09,.09,.07,dark,x,.09,0,g);w.rotation.z=Math.PI/2}
+ box(.11,1.55,.07,white,0,1.12,-.08,g);box(.04,1.45,.02,dark,0,1.12,-.035,g);
+ for(const y of[.6,1.1,1.6]){box(.2,.12,.09,dark,0,y,0,g);for(const x of[-.06,.06]){const l=cyl(.028,.028,.04,chrome,x,y,.06,g);l.rotation.x=Math.PI/2}}
+ const r=new T.Mesh(new T.TorusGeometry(.352,.014,8,48),new T.MeshBasicMaterial({color:0x3fd0ff}));r.rotation.x=Math.PI/2;r.position.y=.24;g.add(r);blob(1,1,0,0,g);
+ g.position.set(8,0,6.3);scene.add(g)})();
+
+/* ---------- stare ---------- */
+const S={t:0,run:false,speed:1,ai:true,sales:0,cogs:0,fixed:0,lost:0,markup:30,wage:220,flow:14,stock:[200,200,200,200],inc:[0,0,0,0],chk:0,ok:0,tasksDone:0,falseA:0,hist:[],cmp:{1:{t:0,fill:0,lost:0},0:{t:0,fill:0,lost:0}}};
+const DAY=180,OTHER=150,INVEST=[['5 camere pe tavan',2000],['Unitate locală (mini PC)',3000],['Tabletă și 5 pagere',1500],['Robot',9000],['Montaj și cabluri',1500]];
+const NAMES=['Andrei','Maria','Ioana','Mihai','Elena'],staff=[],shoppers=[],tasks=[],log=[];
+const clock=()=>{const m=8*60+(S.t%DAY)/DAY*840|0;return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+function say(m,sub,col){log.unshift({t:clock(),m,sub,col});if(log.length>40)log.pop();dirty=true}
+function hire(){const i=staff.length,a={name:NAMES[i],g:person(true),path:[],state:'idle',task:null,carry:false,home:[-4.5+i*1.1,-8.4],pager:'Pager pregătit'};a.g.position.set(a.home[0],0,a.home[1]);staff.push(a)}
+function setStaff(n){while(staff.length<n)hire();while(staff.length>n){const a=staff.pop();if(a.task){a.task.state='new';a.task.by=null}scene.remove(a.g)}}
+setStaff(4);
+for(const x of[-5,0,5]){const c=person(true);c.position.set(x+.1,0,9.65);c.rotation.y=Math.PI}
+/* tableta din magazin */
+box(.07,1.15,.07,metal,-6.4,.57,-8.6);box(.64,.44,.04,dark,-6.4,1.36,-8.6);
+const scr=sign('SARCINI ÎN MAGAZIN',.58,.38,'#135f8f','#ffffff');scr.position.set(-6.4,1.36,-8.575);scene.add(scr);
+
+function addTask(s,src,conf){if(s.task)return;s.task={s,state:'new',src,conf,by:null};tasks.push(s.task);dirty=true}
+function assign(){for(const t of tasks){if(t.state!=='new')continue;
+  let best=null,bd=1e9;for(const a of staff)if(a.state==='idle'||a.state==='round'){const d=Math.abs(a.g.position.x-t.s.lane)+Math.abs(a.g.position.z-t.s.z);if(d<bd){bd=d;best=a}}
+  if(!best)return;t.by=best;t.state='go';best.task=t;best.state='check';best.path=route(best.g.position,t.s.lane,t.s.z);best.pager=`Verifică ${t.s.d.n} – raft ${t.s.b+1}`;
+  if(S.ai)say(`Pager → ${best.name}`,`${where(t.s)}. Cel mai apropiat liber, ${Math.round(bd)} m.`,'var(--accent)')}}
+function finish(a,msg,sub,col){const t=a.task;t.s.task=null;t.s.cool=8;t.s.recheck=S.ai;tasks.splice(tasks.indexOf(t),1);a.task=null;a.state='idle';a.carry=false;if(a.box)a.box.visible=false;a.path=route(a.g.position,a.home[0],a.home[1]);say(msg,sub,col)}
+function staffStep(a,dt){
+ const at=walk(a,dt,2.4);
+ if(a.state==='idle'){if(!S.ai&&at){a.state='round';a.path=[];a.r=a.r!=null?a.r+7:staff.indexOf(a)*8}return}
+ if(!at)return;
+ if(a.state==='round'){ /* fără AI: angajatul trece pe la rafturi și se uită */
+  if(S.ai){a.state='idle';return}
+  const prev=a.look;if(prev){a.look=null;if(frontGap(prev)>.3&&!prev.task){addTask(prev,'angajat',0);assign()}}
+  if(a.state!=='round')return;
+  const s=slots[a.r++%slots.length];a.look=s;a.path=route(a.g.position,s.lane,s.z);return}
+ const t=a.task,s=t.s;
+ if(a.state==='check'){face(a,s.gx-s.lane,0);
+  if(frontGap(s)<.15){S.falseA++;return finish(a,`${a.name}: alarmă falsă`,`${where(s)} este în regulă.`,'var(--bad)')}
+  if(S.stock[s.g]<=0){order(s.g);return finish(a,`${a.name}: depozit gol`,`Nu mai sunt ${s.d.n.toLowerCase()}.`,'var(--bad)')}
+  a.state='depot';a.path=route(a.g.position,0,-10.1)}
+ else if(a.state==='depot'){a.carry=true;if(!a.box){a.box=box(.44,.3,.32,card,0,1.14,.36,a.g.userData.rig)}a.box.visible=true;a.state='bring';a.path=route(a.g.position,s.lane,s.z)}
+ else if(a.state==='bring'){a.state='fill';a.wait=0;a.ph=0;t.state='fill';face(a,s.gx-s.lane,0);if(a.box)a.box.visible=false;a.carry=false;dirty=true}
+ else if(a.state==='fill'){a.wait+=dt;a.ph+=dt;const u=a.g.userData;u.arms.forEach((m,i)=>{m.rotation.x=-1.05+Math.sin(a.ph*7+i*3)*.35;u.elbows[i].rotation.x=-.5});
+  while(a.wait>.06){a.wait-=.06;const m=s.items.filter(i=>!i.on);if(!m.length||S.stock[s.g]<=0){S.tasksDone++;return finish(a,`${a.name} a completat`,where(s),'var(--ok)')}
+   setItem(m.find(i=>!i.front)||m[0],true);S.stock[s.g]--}}
+}
+function order(g){if(S.inc[g])return;S.inc[g]=12;say(`${S.ai?'AI':'Echipa'} comandă marfă`,`${DEPT[g].n}: 220 buc. de la furnizor.`)}
+function spawn(){const g=person(false),a={g,path:[],n:3+(Math.random()*3|0),wait:0};g.position.set(R(-8,8),0,11.8);shoppers.push(a);next(a)}
+function next(a){if(a.n--<=0){a.leaving=true;const e=pick([-7.5,-2.5,2.5,7.5]);a.path=[...route(a.g.position,e,6.9),[e,12]];return}
+ const s=Math.random()<.45?slots[pick([1,4,8,11,14,21])]:pick(slots);a.slot=s;a.wait=R(1.2,3);a.path=route(a.g.position,s.lane+R(-.45,.45),s.z+R(-1,1))}
+function dispose(g){scene.remove(g);g.traverse(o=>o.geometry&&o.geometry.dispose())}
+function shopStep(a,dt){
+ if(!walk(a,dt,1.2))return;
+ if(a.leaving){dispose(a.g);shoppers.splice(shoppers.indexOf(a),1);return}
+ const s=a.slot;face(a,s.gx-a.g.position.x,0);const u=a.g.userData;u.arms[0].rotation.x=-1.15;u.elbows[0].rotation.x=-.35;
+ if((a.wait-=dt)>0)return;
+ const want=4+(Math.random()*8|0),got=take(s,want),m=1+S.markup/100;S.sales+=got*s.d.price;S.cogs+=got*s.d.price/m;
+ if(got<want){S.lost+=want-got;S.cmp[+S.ai].lost+=want-got}
+ next(a)}
+
+/* ---------- AI: vede prin camere ---------- */
+const VW=800,VH=450,rt=new T.WebGLRenderTarget(VW,VH);rt.texture.encoding=T.sRGBEncoding;
+const eye=new T.PerspectiveCamera(74,VW/VH,.1,60),buf=new Uint8Array(VW*VH*4),refs=[];
+const frameC=document.createElement('canvas');frameC.width=VW;frameC.height=VH;const frameX=frameC.getContext('2d'),img=frameX.createImageData(VW,VH);
+const grey=std({color:0x8d9399,roughness:1});
+function anon(a,on){const u=a.g.userData;a.g.traverse(o=>{if(!o.isMesh)return;if(on&&(o.material===u.skin||o.material===u.hair)){o.userData.m=o.material;o.material=grey}else if(!on&&o.userData.m){o.material=o.userData.m;o.userData.m=null}})}
+function aimEye(i){eye.position.set(LANES[i],3.5,6.4);eye.lookAt(LANES[i],.3,-.6);eye.updateMatrixWorld()}
+function capture(i){aimEye(i);const vis=[...camUnits,...aisleSigns];vis.forEach(o=>o.visible=false);[...shoppers,...staff].forEach(a=>a.g.visible=true);roof.forEach(o=>o.visible=true);ceil.visible=true;ren.setRenderTarget(rt);ren.render(scene,eye);ren.readRenderTargetPixels(rt,0,0,VW,VH,buf);ren.setRenderTarget(null);vis.forEach(o=>o.visible=true)}
+function sample(x,y){let r=0,g=0,b=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const k=((VH-1-(y+j))*VW+x+i)*4;r+=buf[k];g+=buf[k+1];b+=buf[k+2]}return[r/9,g/9,b/9]}
+const diff=(a,b)=>(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]))/3;
+/* calibrare: poză cu rafturile pline, apoi cu primul rând scos; rămân punctele care se văd */
+function calibrate(){const people=[...staff,...shoppers],gs=scene.children.filter(o=>o.userData.rig);gs.forEach(o=>o.visible=false);bot.g.visible=false;
+ LANES.forEach((lane,i)=>{const mine=slots.filter(s=>s.lane===lane);capture(i);
+  const full=mine.map(s=>s.items.filter(t=>t.front).map(t=>{const v=t.p.clone().project(eye),x=Math.round((v.x+1)/2*VW),y=Math.round((1-v.y)/2*VH);if(x<2||y<2||x>VW-3||y>VH-3)return null;return{t,x,y,a:sample(x,y)}}));
+  mine.forEach(s=>s.items.forEach(t=>t.front&&setItem(t,false)));capture(i);
+  full.forEach(l=>l.forEach(q=>{if(q&&diff(q.a,sample(q.x,q.y))>14)q.t.px=q}));
+  mine.forEach(s=>s.items.forEach(t=>setItem(t,true)))});
+ gs.forEach(o=>o.visible=true);bot.g.visible=true}
+let camNow=0,scanT=0;const fx=$('fc').getContext('2d');
+function analyse(){const i=camNow;camNow=(camNow+1)%5;const lane=LANES[i],ppl=[...shoppers,...staff];
+ ppl.forEach(a=>anon(a,true));capture(i);ppl.forEach(a=>anon(a,false));
+ for(let y=0;y<VH;y++)img.data.set(buf.subarray((VH-1-y)*VW*4,(VH-y)*VW*4),y*VW*4);
+ frameX.putImageData(img,0,0);fx.drawImage(frameC,0,0,400,225);
+ let found=0,blocked=0;
+ for(const s of slots){if(s.lane!==lane)continue;
+  const pts=s.items.filter(t=>t.px),busy=ppl.some(a=>Math.abs(a.g.position.x-lane)<1.4&&Math.abs(a.g.position.z-s.z)<1.6)||Math.hypot(bot.g.position.x-lane,bot.g.position.z-s.z)<1.6;
+  if(busy||pts.length<3){blocked+=busy?1:0;continue}
+  const miss=pts.filter(t=>diff(t.px.a,sample(t.px.x,t.px.y))>30),frac=miss.length/pts.length,gap=frac>.3;
+  S.chk++;if(gap===(frontGap(s)>.3))S.ok++;
+  fx.fillStyle='#ff4f40';for(const t of miss)fx.fillRect(t.px.x/2-2,t.px.y/2-2,4,4);
+  if(gap){found++;const xs=pts.map(t=>t.px.x/2),ys=pts.map(t=>t.px.y/2),x=Math.min(...xs)-3,y=Math.min(...ys)-3;
+   fx.strokeStyle=s.task?'#4fd18b':'#ffb02e';fx.lineWidth=2;fx.strokeRect(x,y,Math.max(...xs)-x+3,Math.max(...ys)-y+3);fx.fillStyle=fx.strokeStyle;fx.font='700 11px monospace';fx.fillText(Math.round(frac*100)+'% gol',x+2,y+11)}
+  if(s.recheck){s.recheck=false;if(!gap){say('AI confirmă din cameră',`${where(s)} este plin.`,'var(--ok)');continue}}
+  if(gap&&!s.task&&s.cool<=0){const conf=Math.min(98,Math.round(58+frac*35+pts.length/4));
+   if(S.stock[s.g]<=0){order(s.g);continue}
+   say(`Cameră ${i+1}: raft gol`,`${where(s)} · ${Math.round(frac*100)}% lipsă · încredere ${conf}% · gestiune: ${S.stock[s.g]} buc. în depozit.`);addTask(s,'camera',conf)}}
+ assign();
+ fx.fillStyle='rgba(0,0,0,.65)';fx.fillRect(0,0,400,17);fx.fillStyle='#fff';fx.font='600 11px monospace';fx.fillText(`CAM ${i+1}  ${clock()}  fețe anonimizate`,6,12);
+ $('fcap').textContent=`Ce vede AI-ul: ${found===1?'un raft':found+' rafturi'} cu goluri${blocked?`, ${blocked} acoperite de oameni`:''}`}
+
+function botStep(dt){const p=bot.g.position;
+ if(view==='robot'){const f=(keys.w?1:0)-(keys.s?1:0);bot.g.rotation.y+=((keys.a?1:0)-(keys.d?1:0))*1.9*dt;
+  if(f){const x=p.x+Math.sin(bot.g.rotation.y)*f*1.4*dt,z=p.z+Math.cos(bot.g.rotation.y)*f*1.4*dt;
+   if(Math.abs(x)<9.6&&z>-9.8&&z<8&&!XS.some(g=>Math.abs(x-g)<1.02&&Math.abs(z)<4.95)&&!shoppers.some(c=>{const q=c.g.position,n=Math.hypot(q.x-x,q.z-z);return n<.6&&n<Math.hypot(q.x-p.x,q.z-p.z)}))p.set(x,0,z)}return}
+ if(!bot.path.length){const x=LANES[bot.wp%5],up=bot.wp%2;bot.path=[...route(p,x,up?6.3:-6.3),[x,up?-6.3:6.3]];bot.wp++}
+ const t=bot.path[0],dx=t[0]-p.x,dz=t[1]-p.z,L=Math.hypot(dx,dz);
+ if(shoppers.some(c=>Math.hypot(c.g.position.x-p.x,c.g.position.z-p.z)<.7&&(c.g.position.x-p.x)*dx+(c.g.position.z-p.z)*dz>0))return;
+ if(L<1.1*dt){p.set(t[0],0,t[1]);bot.path.shift()}else{p.x+=dx/L*1.1*dt;p.z+=dz/L*1.1*dt;bot.g.rotation.y=Math.atan2(dx,dz)}}
+
+/* ---------- interfață ---------- */
+let tab='log',view='all',dirty=true;
+const lei=v=>Math.round(v).toLocaleString('ro-RO')+' lei';
+const profit=()=>S.sales-S.cogs-S.fixed;
+function render(){dirty=false;if(tab==='set'&&$('mk'))return;let h='';
+ if(tab==='log')h=(S.ai?'':'<div class="it"><b class="neg">AI oprit</b><small>Angajații trec pe la rafturi și caută singuri golurile.</small></div>')+log.map(l=>`<div class="it"><b style="color:${l.col||'var(--fg)'}">${l.t} · ${l.m}</b><small>${l.sub}</small></div>`).join('');
+ else if(tab==='team'){h=staff.map(a=>`<div class="it"><b>${a.name}</b> · ${a.state==='idle'?'liber':a.state==='round'?'verifică rafturile':a.state==='fill'?'completează raftul':a.state==='depot'?'merge la depozit':a.state==='bring'?'aduce marfa':'merge la raft'}<small>Pager: ${a.pager}</small></div>`).join('')+`<div class="it"><b>Robot</b><small>${view==='robot'?'Condus de tine':'Patrulează singur'}</small></div>`+DEPT.map((d,i)=>`<div class="r"><span>Depozit ${d.n.toLowerCase()}</span><span>${S.inc[i]?'comandă pe drum':S.stock[i]+' buc.'}</span></div>`).join('')+`<div class="r"><span>Sarcini rezolvate</span><span>${S.tasksDone}</span></div><div class="r"><span>Alarme false</span><span>${S.falseA}</span></div>`}
+ else if(tab==='money'){const p=profit(),days=S.t/DAY,per=days>.15?p/days:0,inv=INVEST.reduce((a,b)=>a+b[1],0);
+  h=`<div class="it">Profit până acum<div class="big ${p<0?'neg':''}">${lei(p)}</div></div>`+[['Bani încasați',S.sales],['Cost marfă vândută',-S.cogs],['Salarii, energie, servere',-S.fixed],['Profit pe zi (ritm actual)',per]].map(([n,v])=>`<div class="r"><span>${n}</span><span>${lei(v)}</span></div>`).join('')+`<canvas class="ch" id="ch" width="290" height="80" aria-label="Evoluția profitului"></canvas><div class="it"><b>Investiția în echipamente: ${lei(inv)}</b>${INVEST.map(([n,v])=>`<div class="r"><span>${n}</span><span>${lei(v)}</span></div>`).join('')}<small>Profitul de mai sus nu scade investiția. Toate sumele sunt presupuneri de simulare, nu o prognoză.</small></div>`
+  +`<div class="it"><b>Cu AI / fără AI</b>${[1,0].map(k=>{const c=S.cmp[k];return`<div class="r"><span>${k?'Cu AI':'Fără AI'}</span><span>${c.t>20?`${Math.round(c.fill/c.t)}% pline · ${Math.round(c.lost/c.t*DAY)} buc. pierdute/zi`:'încă nu sunt date'}</span></div>`}).join('')}</div>`}
+ else h=`<label>Angajați: <b id="vn">${staff.length}</b><input id="st" type="range" min="1" max="5" value="${staff.length}"></label><label>Clienți în magazin, maximum: <b id="vf">${S.flow}</b><input id="fl" type="range" min="2" max="18" value="${S.flow}"></label><label>Adaos comercial: <b id="vm">${S.markup}</b>%<input id="mk" type="range" min="10" max="60" value="${S.markup}"></label><label>Salariu pe angajat pe zi: <b id="vw">${S.wage}</b> lei<input id="wg" type="range" min="120" max="400" step="10" value="${S.wage}"></label><p style="color:var(--dim)">O zi de magazin (08–22) durează 3 minute la viteza 1×.</p>`;
+ $('body').innerHTML=h;
+ const c=$('ch');if(c&&S.hist.length>1){const g=c.getContext('2d'),mn=Math.min(0,...S.hist),mx=Math.max(1,...S.hist),Y=v=>76-(v-mn)/(mx-mn)*72;g.strokeStyle='#4a545e';g.beginPath();g.moveTo(0,Y(0));g.lineTo(290,Y(0));g.stroke();g.strokeStyle='#4fd18b';g.lineWidth=2;g.beginPath();S.hist.forEach((v,i)=>g[i?'lineTo':'moveTo'](i/(S.hist.length-1)*289,Y(v)));g.stroke()}}
+$('body').addEventListener('input',e=>{const t=e.target,v=+t.value;if(t.id==='st'){setStaff(v);$('vn').textContent=v}if(t.id==='fl'){S.flow=v;$('vf').textContent=v}if(t.id==='mk'){S.markup=v;$('vm').textContent=v}if(t.id==='wg'){S.wage=v;$('vw').textContent=v}});
+$('tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('body').innerHTML='';$('body').scrollTop=0;render()};
+$('speed').onclick=e=>{const b=e.target;if(b.id==='aiBtn'){S.ai=!S.ai;b.classList.toggle('on',S.ai);b.textContent=S.ai?'AI pornit':'AI oprit';$('feed').hidden=!S.ai;say(S.ai?'AI pornit':'AI oprit',S.ai?'Camerele analizează din nou.':'Fără alerte și fără pager automat.');return}
+ const v=b.dataset.s;if(v==null)return;S.speed=+v;[...$('speed').children].forEach(q=>q.dataset.s!=null&&q.classList.toggle('on',q===b))};
+const VIEWS=[['all','Ansamblu'],['walk','Plimbare'],['follow','Urmărește angajatul'],['robot','Condu robotul'],...LANES.map((_,i)=>['c'+i,'Cam '+(i+1)])];
+$('views').innerHTML=VIEWS.map(([v,n])=>`<button data-v="${v}"${v==='all'?' class="on"':''}>${n}</button>`).join('');
+const keys={};
+$('views').onclick=e=>{const v=e.target.dataset.v;if(!v)return;view=v;walkT=0;[...$('views').children].forEach(b=>b.classList.toggle('on',b===e.target));$('drive').hidden=v!=='robot';for(const k in keys)keys[k]=false};
+const KM={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d',w:'w',a:'a',s:'s',d:'d'};
+addEventListener('keydown',e=>{const k=KM[e.key.toLowerCase()];if(k&&view==='robot'){keys[k]=true;e.preventDefault()}});
+addEventListener('keyup',e=>{const k=KM[e.key.toLowerCase()];if(k)keys[k]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+$('drive').querySelectorAll('button').forEach(b=>{const k=b.dataset.k;b.onpointerdown=()=>{if(k==='x')for(const q in keys)keys[q]=false;else keys[k]=true};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false});
+let yaw=.45,pitch=.62,dist=21,pinch=0;const pts=new Map(),cv=$('scene');
+cv.onpointerdown=e=>{pts.set(e.pointerId,[e.clientX,e.clientY]);pinch=0;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];pts.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)dist*=pinch/d;pinch=d}else{yaw-=dx*.006;pitch+=dy*.005}
+ pitch=Math.max(.14,Math.min(1.45,pitch));dist=Math.max(6,Math.min(46,dist))};
+cv.onpointerup=cv.onpointercancel=e=>pts.delete(e.pointerId);
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(6,Math.min(46,dist*(1+Math.sign(e.deltaY)*.08)))},{passive:false});
+let W=0,H=0;
+function resize(){W=innerWidth;H=innerHeight;ren.setSize(W,H,false);cam.aspect=W/H;const n=W<=760;cam.setViewOffset(W,H,n?0:160,n?H*.15:0,W,H);if(n)dist=36}
+addEventListener('resize',resize);resize();
+/* traseu la nivelul ochilor */
+const tour=[[-4,7],[-4,-6.3],[0,-6.3],[0,6.8],[4,6.8],[4,-6.3],[8,-6.3],[8,7],[-8,7],[-8,-6.3],[-4,-6.3],[-4,7]].map(p=>V(p[0],1.62,p[1]));
+const lens=tour.slice(1).map((p,i)=>p.distanceTo(tour[i])),total=lens.reduce((a,b)=>a+b);
+const along=d=>{d=((d%total)+total)%total;let i=0;while(d>lens[i])d-=lens[i++];return tour[i].clone().lerp(tour[i+1],d/lens[i])};
+let walkT=0;const look=V(0,1,0),camP=V(0,1,0);
+function place(dt){let fov=48;
+ if(view==='all'){const t=V(0,.5,0);cam.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,t.y+Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist);look.copy(t)}
+ else if(view==='walk'){walkT+=dt*1.15;cam.position.copy(along(walkT));const a=along(walkT+2.2);a.y=1.3;if(walkT<.05)look.copy(a);look.lerp(a,Math.min(1,dt*3));fov=68}
+ else if(view==='follow'){const a=staff.find(a=>a.task)||staff[0],p=a.g.position,r=a.g.rotation.y;camP.set(p.x-Math.sin(r)*2,2.45,p.z-Math.cos(r)*2);cam.position.lerp(camP,Math.min(1,dt*3));look.lerp(V(p.x,1.3,p.z),Math.min(1,dt*6));fov=62}
+ else if(view==='robot'){const p=bot.g.position,a=bot.g.rotation.y;cam.position.set(p.x+Math.sin(a)*.2,1.75,p.z+Math.cos(a)*.2);look.set(p.x+Math.sin(a)*4,1,p.z+Math.cos(a)*4);fov=72}
+ else{const x=LANES[+view[1]];cam.position.set(x,3.5,6.4);look.set(x,.3,-.6);fov=W<=760?106:76}
+ cam.lookAt(look);cam.fov=fov;cam.updateProjectionMatrix();
+ camUnits.forEach((c,i)=>c.visible=view!=='c'+i);ceil.visible=cam.position.y<4.45;roof.forEach(o=>o.visible=ceil.visible);
+ for(const a of[...shoppers,...staff])a.g.visible=!(view==='walk'&&Math.hypot(a.g.position.x-cam.position.x,a.g.position.z-cam.position.z)<1.8)}
+
+let spawnT=0,uiT=0,histT=0,last=performance.now();
+const fillPct=()=>{let n=0;for(const s of slots)for(const i of s.items)if(i.on)n++;return n/(slots.length*56)*100};
+function step(dt){S.t+=dt;S.fixed+=(staff.length*S.wage+OTHER)*dt/DAY;
+ if((spawnT-=dt)<=0){spawnT=R(.5,1.3);if(shoppers.length<S.flow)spawn()}
+ for(const a of[...shoppers])shopStep(a,dt);
+ for(const a of staff)staffStep(a,dt);
+ assign();botStep(dt);
+ for(const s of slots)if(s.cool>0)s.cool-=dt;
+ S.inc.forEach((v,i)=>{if(v){S.inc[i]=Math.max(0,v-dt);if(!S.inc[i]){S.stock[i]+=220;say('Marfă sosită',DEPT[i].n)}}else if(S.stock[i]<(S.ai?90:10))order(i)});
+ scanT-=dt;
+ if((histT-=dt)<=0){histT=2;const c=S.cmp[+S.ai];c.t+=2;c.fill+=fillPct()*2;S.hist.push(profit());if(S.hist.length>200)S.hist.shift()}}
+function hud(){$('clock').textContent=clock();$('sales').textContent=lei(S.sales);$('profit').textContent=lei(profit());$('profit').className=profit()<0?'neg':'';$('fill').textContent=Math.round(fillPct())+'%';$('acc').textContent=S.chk?Math.round(S.ok/S.chk*100)+'%':'–'}
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(S.run){for(let i=0;i<S.speed;i++)step(dt);if(S.ai&&S.speed&&scanT<=0){scanT=.9;analyse()}}
+ if((uiT-=dt)<=0){uiT=.5;hud();if(tab==='team'||tab==='money')dirty=true;if(dirty)render()}
+ place(dt);ren.render(scene,cam);requestAnimationFrame(loop)}
+calibrate();
+slots.forEach(s=>take(s,Math.random()<.14?Math.floor(R(12,24)):Math.floor(R(0,5))));
+for(let i=0;i<6;i++){spawn();const a=shoppers[i];a.g.position.set(LANES[i%5],0,R(-3.5,4));a.path=[];next(a)}
+$('go').onclick=()=>{$('start').hidden=true;S.run=true;say('Sistem pornit','5 camere calibrate cu rafturile pline.')};
+hud();render();requestAnimationFrame(loop);
+window.sim={S,slots,step,analyse,staff,log,setView:v=>$('views').querySelector(`[data-v=${v}]`).click()};
+</script>
